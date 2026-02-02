@@ -198,6 +198,20 @@ cython_debug/
 #  Cursor is an AI-powered code editor. `.cursorignore` specifies files/directories to
 #  exclude from AI features like autocomplete and code analysis. Recommended for sensitive data
 #  refer to https://docs.cursor.com/context/ignore-files
+
+# Project data and artifacts
+data/
+!data/
+!data/raw/
+!data/processed/
+!data/.gitkeep
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+logs/
+models/**/*.bin
+models/**/*.ftz
+models/**/*.vec
+.DS_Store
 .cursorignore
 .cursorindexingignore
 

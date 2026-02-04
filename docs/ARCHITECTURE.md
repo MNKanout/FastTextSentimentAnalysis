@@ -38,12 +38,10 @@ FastText Training Dataset (ready for model training)
 **Purpose:** Custom exception hierarchy for consistent error handling
 
 **Classes:**
-- `PreprocessingError` → Base for preprocessing-related errors
 - `DataLoadError` → File I/O and loading failures
 - `InvalidDataError` → Data validation failures (empty, missing columns, etc.)
 - `TrainingError` → Training-related errors
 - `ModelNotFoundError` → Missing model files
-- `EvaluationError` → Evaluation pipeline errors
 
 **Design rationale:** Context-specific exceptions enable precise error handling and better debugging messages throughout the codebase.
 
@@ -98,6 +96,82 @@ FastText Training Dataset (ready for model training)
    - Returns: None
 
 **Design rationale:** Functions ordered by workflow (load → clean → format → prepare → export) for self-documenting code and logical flow.
+
+### `src/models.py`
+
+**Purpose:** Data classes and containers for consistent data passing between modules
+
+**Classes:**
+
+1. **`TrainingResult`**
+   - Unified return type for all training methods (baseline, autotune, optuna)
+   - Attributes:
+     - `model` → Trained FastText model
+     - `method` → Training method used ('baseline', 'autotune', 'optuna')
+     - `hyperparameters` → Final hyperparameters used
+     - `study` → Optuna study object (None for non-optuna methods)
+     - `metadata` → Training metadata (timestamp, method, etc.)
+   - Automatically adds timestamp and method to metadata via `__post_init__`
+   - Design rationale: Consistent return type improves usability and enables tracking training context for reproducibility
+
+### `src/training.py`
+
+**Purpose:** Model training with FastText, supporting three training methods
+
+**Public Functions:**
+
+1. **`train_model(train_file, validation_file, method, ...)`** → TrainingResult
+   - Unified training interface supporting three methods: 'baseline', 'autotune', 'optuna'
+   - All hyperparameters read from config.yaml (can be overridden)
+   - Validates inputs and routes to appropriate training method
+   - Returns TrainingResult with model, hyperparameters, and metadata
+   - Raises: DataLoadError, InvalidDataError, TrainingError
+
+2. **`create_train_valid_split(input_file, train_output, valid_output, valid_size, random_state)`** → Tuple[str, str]
+   - Splits FastText training file into train and validation sets
+   - **IMPORTANT**: Uses TRAINING data only (fixes notebook bug where test data was used)
+   - Reads defaults from config.yaml (validation_size, random_state)
+   - Returns: Paths to train and validation output files
+
+3. **`save_model(model, model_path, metadata)`** → None
+   - Saves FastText model (.ftz format) with optional metadata (.json)
+   - Creates output directories as needed
+   - Raises: IOError if save fails
+
+4. **`load_model(model_path)`** → fasttext.FastText._FastText
+   - Loads saved FastText model from disk
+   - Raises: ModelNotFoundError, IOError
+
+**Private Helper Functions (Internal):**
+
+1. **`_train_baseline(train_path, hyperparameters, verbose)`**
+   - Baseline FastText training with specified hyperparameters
+   - Returns: (model, hyperparameters)
+
+2. **`_train_autotune(train_path, valid_path, duration, metric, verbose)`**
+   - FastText built-in autotune feature
+   - Returns: (model, hyperparameters)
+
+3. **`_train_optuna(train_path, valid_path, n_trials, search_space, verbose)`**
+   - Optuna hyperparameter search with validation set
+   - Fixes notebook bug: uses proper train/valid split instead of test data
+   - Returns: (model, hyperparameters, optuna_study)
+
+4. **`_optuna_objective(trial, train_file, valid_file, search_space, verbose)`**
+   - Objective function for Optuna trials
+   - Samples hyperparameters and returns validation accuracy (P@1)
+   - Used internally by _train_optuna
+
+5. **`_load_config()`**
+   - Loads config.yaml and returns parsed configuration
+   - Used by all public functions for default parameters
+
+**Design Rationale:**
+- **Hybrid approach**: Single public `train_model()` provides clean API, while private helpers keep each training method focused and testable
+- **Configuration-driven**: All defaults from config.yaml enable easy adjustment without code changes
+- **Consistent return type**: TrainingResult enables tracking training context (method, hyperparameters, metadata) for reproducibility
+- **Bug fix**: Proper train/valid split (not test data) for Optuna optimization
+- **Flexibility**: Supports three training methods through single interface with method parameter
 
 ## Design Decisions
 

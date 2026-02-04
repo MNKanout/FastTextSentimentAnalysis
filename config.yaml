@@ -15,14 +15,14 @@ paths:
     raw_dir: data/raw
     processed_dir: data/processed
     # Dataset-specific folders (optional). Update if your folder names differ.
-    csv_dir: data/raw/amazon-review-polarity-csv
+    csv_dir: data/raw
     txt_dir: data/raw/amazon-review-txt
     # Concrete file paths used by scripts and notebooks.
     # Example:
     #   csv_train: data/raw/amazon-review-polarity-csv/train.csv
     #   txt_train: data/raw/amazon-review-txt/train.ft.txt
-    csv_train: data/raw/amazon-review-polarity-csv/train.csv
-    csv_test: data/raw/amazon-review-polarity-csv/test.csv
+    csv_train: data/raw/train.csv
+    csv_test: data/raw/test.csv
     txt_train: data/raw/amazon-review-txt/train.ft.txt
     txt_test: data/raw/amazon-review-txt/test.ft.txt
   artifacts:

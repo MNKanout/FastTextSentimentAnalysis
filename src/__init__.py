@@ -22,9 +22,24 @@ from .preprocessing import (
     export_fasttext_file,
 )
 
-from .exceptions import DataLoadError, InvalidDataError
+from .training import (
+    train_model,
+    create_train_valid_split,
+    save_model,
+    load_model,
+)
+
+from .models import TrainingResult
+
+from .exceptions import (
+    DataLoadError,
+    InvalidDataError,
+    TrainingError,
+    ModelNotFoundError,
+)
 
 __all__ = [
+    # Preprocessing
     "load_csv_raw_data",
     "load_fasttext_formatted_txt",
     "preprocess_text",
@@ -33,6 +48,16 @@ __all__ = [
     "combine_text_only",
     "prepare_csv_for_fasttext",
     "export_fasttext_file",
+    # Training
+    "train_model",
+    "create_train_valid_split",
+    "save_model",
+    "load_model",
+    # Models
+    "TrainingResult",
+    # Exceptions
     "DataLoadError",
     "InvalidDataError",
+    "TrainingError",
+    "ModelNotFoundError",
 ]

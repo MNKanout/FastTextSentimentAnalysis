@@ -31,6 +31,15 @@ from .training import (
 
 from .models import TrainingResult
 
+from .evaluation import (
+    compute_metrics,
+    get_predictions,
+    compute_confusion_matrix,
+    compare_models,
+    generate_report,
+    print_report,
+)
+
 from .exceptions import (
     DataLoadError,
     InvalidDataError,
@@ -53,6 +62,13 @@ __all__ = [
     "create_train_valid_split",
     "save_model",
     "load_model",
+    # Evaluation
+    "compute_metrics",
+    "get_predictions",
+    "compute_confusion_matrix",
+    "compare_models",
+    "generate_report",
+    "print_report",
     # Models
     "TrainingResult",
     # Exceptions

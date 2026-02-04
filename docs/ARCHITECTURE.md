@@ -173,6 +173,49 @@ FastText Training Dataset (ready for model training)
 - **Bug fix**: Proper train/valid split (not test data) for Optuna optimization
 - **Flexibility**: Supports three training methods through single interface with method parameter
 
+---
+
+### `src/evaluation.py`
+**Purpose:** Model evaluation, metrics computation, and model comparison
+
+**Public Functions:**
+
+1. **`compute_metrics(model, test_file)`**
+   - Computes core fastText metrics: accuracy, samples, loss
+   - Parameters: trained fastText model, test file path
+   - Returns: Dictionary with accuracy, samples, loss
+
+2. **`get_predictions(model, texts)`**
+   - Get predictions and confidence scores for list of texts
+   - Parameters: trained fastText model, list of text strings
+   - Returns: Tuple of (predictions, confidence_scores)
+
+3. **`compute_confusion_matrix(predictions, true_labels)`**
+   - Computes confusion matrix from predictions and labels
+   - Parameters: list of predictions, list of true labels
+   - Returns: Tuple of (confusion_matrix numpy array, sorted label list)
+
+4. **`compare_models(baseline_metrics, enhanced_metrics, model_names)`**
+   - Compares two models' metrics
+   - Returns: Dictionary with accuracy comparison, improvement, better model name
+
+5. **`generate_report(model_name, metrics, predictions, true_labels)`**
+   - Generates formatted evaluation report string
+   - Optionally includes precision, recall, F1 if predictions/labels provided
+   - Returns: Formatted report string
+
+6. **`print_report(report)`**
+   - Prints evaluation report to console and logs it
+   - Parameters: report string from generate_report
+
+**Design Rationale:**
+- **Modular metrics**: Core metrics (compute_metrics) separated from detailed analysis
+- **Flexible comparison**: compare_models works with any metric dictionaries
+- **Optional verbosity**: Reports can be as simple or detailed as needed
+- **Sklearn integration**: Uses sklearn.metrics for precision, recall, F1, confusion matrix
+
+---
+
 ## Design Decisions
 
 ### Why separate preprocessing and training?

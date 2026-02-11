@@ -15,16 +15,29 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
     f1_score,
-    accuracy_score,
 )
 
-from src.exceptions import ModelNotFoundError
+import yaml
+from pathlib import Path
+
+from .exceptions import ModelNotFoundError
 
 logger = logging.getLogger(__name__)
 
 
+def _load_config() -> dict:
+    """Load project configuration from config.yaml (cached)."""
+    if not hasattr(_load_config, "_cache"):
+        config_path = Path(__file__).parent.parent / "config.yaml"
+        with open(config_path, "r", encoding="utf-8") as f:
+            _load_config._cache = yaml.safe_load(f)
+    return _load_config._cache
+
+
 def compute_metrics(
-    model: fasttext.FastText._FastText, test_file: str
+    model: fasttext.FastText._FastText,
+    test_file: str,
+    k: Optional[int] = None,
 ) -> Dict[str, float]:
     """
     Compute comprehensive metrics for a fastText model.
@@ -53,15 +66,20 @@ def compute_metrics(
         raise ModelNotFoundError("Model is None or invalid")
 
     try:
-        # fastText returns tuple: (samples, accuracy, loss)
-        # Note: accuracy is P@1 for multi-class problems
-        samples, accuracy, loss = model.test(test_file)
-        logger.info(f"Test metrics - Samples: {samples}, Accuracy: {accuracy:.4f}")
+        config_k = _load_config().get("fasttext", {}).get("evaluation", {}).get("k", 1)
+        k_val = k if k is not None else config_k
+
+        # fastText returns tuple: (samples, precision@k, recall@k)
+        samples, precision_at_k, recall_at_k = model.test(test_file, k=k_val)
+        logger.info(
+            f"Test metrics - Samples: {samples}, P@{k_val}: {precision_at_k:.4f}, R@{k_val}: {recall_at_k:.4f}"
+        )
 
         return {
-            "accuracy": accuracy,
+            "accuracy": precision_at_k,
             "samples": samples,
-            "loss": loss,
+            "recall_at_k": recall_at_k,
+            "k": k_val,
         }
     except Exception as e:
         logger.error(f"Error computing metrics: {str(e)}")
@@ -98,12 +116,15 @@ def get_predictions(
 
     predictions = []
     confidences = []
+    prefix = _load_config().get("dataset", {}).get("label_prefix", "__label__")
 
     for text in texts:
         # fastText predict returns tuple: (labels, scores)
         label_tuple, score_tuple = model.predict(text)
         # labels and scores are tuples, extract first element
-        label = label_tuple[0].replace("__label__", "")
+        label = label_tuple[0]
+        if prefix and label.startswith(prefix):
+            label = label[len(prefix):]
         score = score_tuple[0]
         predictions.append(label)
         confidences.append(score)

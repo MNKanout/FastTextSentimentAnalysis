@@ -64,7 +64,8 @@ class TestComputeMetrics:
         assert isinstance(metrics, dict)
         assert "accuracy" in metrics
         assert "samples" in metrics
-        assert "loss" in metrics
+        assert "recall_at_k" in metrics
+        assert "k" in metrics
         assert isinstance(metrics["accuracy"], float)
         assert 0 <= metrics["accuracy"] <= 1
         assert metrics["samples"] == 4

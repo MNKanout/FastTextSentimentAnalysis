@@ -16,9 +16,24 @@ import re
 from pathlib import Path
 from typing import Optional, List
 
+import yaml
+
 import pandas as pd
 
 from .exceptions import DataLoadError, InvalidDataError
+
+
+_CONFIG_CACHE = None
+
+
+def _load_config() -> dict:
+    """Load project configuration from config.yaml (cached)."""
+    global _CONFIG_CACHE
+    if _CONFIG_CACHE is None:
+        config_path = Path(__file__).parent.parent / "config.yaml"
+        with open(config_path, "r", encoding="utf-8") as f:
+            _CONFIG_CACHE = yaml.safe_load(f)
+    return _CONFIG_CACHE
 
 
 def load_csv_raw_data(
@@ -110,15 +125,23 @@ def load_fasttext_formatted_txt(txt_path: str) -> List[str]:
     return lines
 
 
-def preprocess_text(text: str) -> str:
+def preprocess_text(
+    text: str,
+    *,
+    lowercase: Optional[bool] = None,
+    remove_punctuation: Optional[bool] = None,
+    normalize_whitespace: Optional[bool] = None,
+    min_text_length: Optional[int] = None,
+) -> str:
     """
     Clean and normalize text for FastText training.
     
-    Operations:
-    - Remove special characters (keep alphanumeric, whitespace, apostrophes)
-    - Normalize whitespace (collapse multiple spaces)
-    - Convert to lowercase
+    Operations are driven by config.yaml (preprocessing section) unless overridden:
+    - Remove punctuation (keep alphanumeric, whitespace, apostrophes) when enabled
+    - Normalize whitespace (collapse multiple spaces) when enabled
+    - Convert to lowercase when enabled
     - Strip leading/trailing whitespace
+    - Enforce minimum length; return empty string if below threshold
     
     Args:
         text: Raw text string to preprocess
@@ -132,37 +155,80 @@ def preprocess_text(text: str) -> str:
     """
     if not isinstance(text, str):
         text = str(text)
-    
-    # Remove special characters (keep word chars, spaces, apostrophes)
-    text = re.sub(r'[^\w\s\']', ' ', text)
-    
-    # Normalize whitespace
-    text = re.sub(r'\s+', ' ', text)
-    
-    # Lowercase and strip
-    return text.strip().lower()
+
+    config = _load_config().get("preprocessing", {})
+    lowercase = config.get("lowercase", True) if lowercase is None else lowercase
+    remove_punctuation = config.get("remove_punctuation", True) if remove_punctuation is None else remove_punctuation
+    normalize_whitespace = config.get("normalize_whitespace", True) if normalize_whitespace is None else normalize_whitespace
+    min_text_length = config.get("min_text_length", 1) if min_text_length is None else min_text_length
+
+    cleaned = text
+
+    if remove_punctuation:
+        cleaned = re.sub(r"[^\w\s\']", " ", cleaned)
+    if normalize_whitespace:
+        cleaned = re.sub(r"\s+", " ", cleaned)
+    if lowercase:
+        cleaned = cleaned.lower()
+
+    cleaned = cleaned.strip()
+
+    # Drop text that is too short after cleaning (ignoring leading label token)
+    text_only = cleaned
+    if cleaned.startswith("__label__"):
+        parts = cleaned.split(" ", 1)
+        text_only = parts[1] if len(parts) > 1 else ""
+
+    if len(text_only) < min_text_length:
+        return ""
+
+    return cleaned
 
 
-def format_fasttext_label(score: pd.Series, label_prefix: str = '__label__') -> pd.Series:
+def format_fasttext_label(
+    score: pd.Series,
+    *,
+    label_prefix: Optional[str] = None,
+    binary: bool = True
+) -> pd.Series:
     """
     Convert numeric scores to FastText label format.
+
+    If ``binary`` is True (default), map 1–2 → negative, 4–5 → positive and
+    drop neutral 3-star rows. If set to False, keep original numeric labels.
     
     Args:
         score: Pandas Series of numeric scores
-        label_prefix: Prefix for FastText labels (default: '__label__')
+        label_prefix: Prefix for FastText labels (default from config: '__label__')
+        binary: Whether to map scores to binary sentiment classes
         
     Returns:
-        Series with formatted labels (e.g., '__label__1', '__label__5')
+        Series with formatted labels (e.g., '__label__positive')
         
-    Example:
-        >>> scores = pd.Series([1, 2, 5])
-        >>> format_fasttext_label(scores)
-        0    __label__1
-        1    __label__2
-        2    __label__5
-        dtype: object
+    Raises:
+        InvalidDataError: If scores are non-numeric or outside 1–5 when binary mapping
     """
-    return label_prefix + score.astype(str)
+    config_prefix = _load_config().get("dataset", {}).get("label_prefix", "__label__")
+    prefix = label_prefix or config_prefix
+
+    numeric_scores = pd.to_numeric(score, errors="coerce")
+    if numeric_scores.isna().any():
+        raise InvalidDataError("Scores must be numeric to format FastText labels")
+
+    if not binary:
+        return prefix + numeric_scores.astype(int).astype(str)
+
+    neutral_mask = numeric_scores.eq(3)
+    mapped = pd.Series(index=score.index, dtype="object")
+    mapped[numeric_scores <= 2] = "negative"
+    mapped[numeric_scores >= 4] = "positive"
+
+    if mapped.isna().any():
+        raise InvalidDataError("Scores must be in the range 1–5 for binary mapping")
+
+    # Drop neutral rows
+    mapped = mapped[~neutral_mask]
+    return prefix + mapped
 
 
 def combine_text_with_title(
@@ -249,7 +315,9 @@ def prepare_csv_for_fasttext(
     csv_path: str,
     include_title: bool = True,
     preprocess: bool = True,
-    columns: Optional[List[str]] = None
+    columns: Optional[List[str]] = None,
+    label_prefix: Optional[str] = None,
+    binary_labels: bool = True,
 ) -> pd.DataFrame:
     """
     Load and prepare CSV data for FastText training.
@@ -257,7 +325,7 @@ def prepare_csv_for_fasttext(
     Complete pipeline:
     1. Load CSV
     2. Drop missing values
-    3. Format labels
+    3. Format labels (binary mapping by default)
     4. Combine text (with or without title)
     5. Preprocess text (optional)
     
@@ -266,6 +334,8 @@ def prepare_csv_for_fasttext(
         include_title: Whether to include title in combined text
         preprocess: Whether to apply text preprocessing
         columns: Column names (default: ['score', 'title', 'text'])
+        label_prefix: Override the FastText label prefix (default from config)
+        binary_labels: Map 1–2 → negative, 4–5 → positive and drop 3-star rows
         
     Returns:
         Prepared DataFrame with 'combined' column ready for export
@@ -286,30 +356,43 @@ def prepare_csv_for_fasttext(
     initial_len = len(df)
     df = df.dropna()
     dropped = initial_len - len(df)
-    
+
     if dropped > 0:
         print(f"Dropped {dropped} rows with missing values ({dropped/initial_len*100:.1f}%)")
-    
+
     if df.empty:
         raise InvalidDataError("DataFrame is empty after dropping missing values")
-    
-    # Format labels
-    df['score'] = format_fasttext_label(df['score'])
+
+    # Format labels (binary by default) and drop neutral rows
+    formatted_labels = format_fasttext_label(
+        df['score'], label_prefix=label_prefix, binary=binary_labels
+    )
+    df = df.loc[formatted_labels.index].copy()
+    df['score'] = formatted_labels
+    neutral_dropped = initial_len - len(df) - dropped
+    if neutral_dropped > 0:
+        print(f"Dropped {neutral_dropped} neutral (3-star) rows for binary labels")
     
     # Combine text
     if include_title:
         df = combine_text_with_title(df)
     else:
         df = combine_text_only(df)
-    
+
     # Preprocess if requested
     if preprocess:
         df['combined'] = df['combined'].map(preprocess_text)
-    
-    # Validate combined text is not empty
-    if df['combined'].str.strip().eq('').any():
-        print("Warning: Some combined text fields are empty after preprocessing")
-    
+
+    # Drop rows with empty combined text or below min length after preprocessing
+    before_len = len(df)
+    df = df[df['combined'].str.strip() != '']
+    after_len = len(df)
+    if before_len != after_len:
+        print(f"Dropped {before_len - after_len} rows with empty/short combined text")
+
+    if df.empty:
+        raise InvalidDataError("No data left after preprocessing and filtering")
+
     return df
 
 

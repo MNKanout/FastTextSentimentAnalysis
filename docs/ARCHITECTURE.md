@@ -1,8 +1,25 @@
 # Architecture Overview
+## High-Level Pipeline Overview
+
+The project follows a modular machine learning workflow:
+
+Raw CSV Data
+   ↓
+Preprocessing (cleaning, normalization, formatting for FastText)
+   ↓
+Training (baseline | autotune | optuna workflows)
+   ↓
+Evaluation (metrics computation, model comparison, reporting)
+   ↓
+Saved models and experiment results
+
+Each stage is implemented as an independent module to enable reuse, testing, and experimentation flexibility.
+
+This document describes implementation-level details intended to support maintainability and reproducibility. For a conceptual overview of the workflow, refer to the high-level pipeline diagram above.
 
 ## Data Workflows
 
-The preprocessing module supports two distinct workflows:
+The preprocessing module supports two distinct workflows (now binary labels by default):
 
 ### Workflow 1: Raw CSV Data Processing
 ```
@@ -10,7 +27,7 @@ Raw CSV Data (score, title, text)
     ↓
 [LOAD] → load_csv_raw_data()
     ↓
-[CLEAN] → preprocess_text()
+[CLEAN] → preprocess_text() (config-driven)
     ↓
 [FORMAT] → format_fasttext_label() + combine_text_with_title() or combine_text_only()
     ↓
@@ -66,27 +83,28 @@ FastText Training Dataset (ready for model training)
    - Returns: List[str]
 
 3. **`preprocess_text(text)`**
-   - Regex-based text normalization
-   - Removes special characters, normalizes whitespace, lowercases
+   - Config-driven normalization (lowercase, punctuation removal, whitespace collapse)
+   - Enforces `min_text_length` on the user text (ignores the leading label token)
    - Returns: str
 
-4. **`format_fasttext_label(score, label_prefix)`**
-   - Converts numeric scores to FastText format (__label__5)
+4. **`format_fasttext_label(score, label_prefix, binary)`**
+   - Maps scores to binary labels by default: 1–2 → negative, 4–5 → positive, drops 3-star
+   - Supports multiclass when `binary=False`
    - Returns: pd.Series
 
 5. **`combine_text_with_title(df, label_col, title_col, text_col, output_col)`**
    - Combines label + title + text into single column
-   - Format: "__label__5 great product loved it"
+   - Format: "__label__positive great product loved it" (binary default)
    - Returns: pd.DataFrame
 
 6. **`combine_text_only(df, label_col, text_col, output_col)`**
    - Combines label + text (no title) into single column
-   - Format: "__label__5 loved it"
+   - Format: "__label__positive loved it"
    - Returns: pd.DataFrame
 
-7. **`prepare_csv_for_fasttext(csv_path, include_title, preprocess, columns)`**
+7. **`prepare_csv_for_fasttext(csv_path, include_title, preprocess, columns, binary_labels)`**
    - High-level orchestrator combining steps 1, 3, 4/5, 6
-   - Handles missing values, preprocessing, label formatting
+   - Handles missing values, binary label mapping (drops neutral), preprocessing, and empty-text pruning
    - Single entry point for CSV preparation
    - Returns: pd.DataFrame
 
@@ -130,7 +148,8 @@ FastText Training Dataset (ready for model training)
 2. **`create_train_valid_split(input_file, train_output, valid_output, valid_size, random_state)`** → Tuple[str, str]
    - Splits FastText training file into train and validation sets
    - **IMPORTANT**: Uses TRAINING data only (fixes notebook bug where test data was used)
-   - Reads defaults from config.yaml (validation_size, random_state)
+   - Reads defaults from config.yaml (validation_size, random_state, stratify flag)
+   - Applies stratified split only when class counts support it (>=2 per class); otherwise falls back to random split
    - Returns: Paths to train and validation output files
 
 3. **`save_model(model, model_path, metadata)`** → None
@@ -155,11 +174,12 @@ FastText Training Dataset (ready for model training)
 3. **`_train_optuna(train_path, valid_path, n_trials, search_space, verbose)`**
    - Optuna hyperparameter search with validation set
    - Fixes notebook bug: uses proper train/valid split instead of test data
+   - Honors configured metric (accuracy/precision@k by default, recall when requested) for optimization
    - Returns: (model, hyperparameters, optuna_study)
 
-4. **`_optuna_objective(trial, train_file, valid_file, search_space, verbose)`**
+4. **`_optuna_objective(trial, train_file, valid_file, search_space, verbose, metric)`**
    - Objective function for Optuna trials
-   - Samples hyperparameters and returns validation accuracy (P@1)
+   - Samples hyperparameters and returns validation metric (precision@k or recall@k depending on config; other metrics are not supported)
    - Used internally by _train_optuna
 
 5. **`_load_config()`**
@@ -181,9 +201,9 @@ FastText Training Dataset (ready for model training)
 **Public Functions:**
 
 1. **`compute_metrics(model, test_file)`**
-   - Computes core fastText metrics: accuracy, samples, loss
-   - Parameters: trained fastText model, test file path
-   - Returns: Dictionary with accuracy, samples, loss
+   - Computes core fastText metrics: precision@k (as accuracy proxy), recall@k, samples
+   - Parameters: trained fastText model, test file path (k from config unless overridden)
+   - Returns: Dictionary with accuracy (P@k), recall_at_k, k, samples
 
 2. **`get_predictions(model, texts)`**
    - Get predictions and confidence scores for list of texts
@@ -219,21 +239,21 @@ FastText Training Dataset (ready for model training)
 ## Design Decisions
 
 ### Why separate preprocessing and training?
-✅ **Clear separation of concerns** - preprocessing can be reused across multiple training experiments  
-✅ **Testable** - data pipelines can be tested independently  
-✅ **Reusable** - downstream code doesn't reimplement data loading  
+**Clear separation of concerns** - preprocessing can be reused across multiple training experiments  
+**Testable** - data pipelines can be tested independently  
+**Reusable** - downstream code doesn't reimplement data loading  
 
 ### Why custom exceptions instead of generic Exception?
-✅ **Context** - specific exceptions communicate failure modes clearly  
-✅ **Handling** - enables targeted exception handling in scripts  
-✅ **Debugging** - provides meaningful error messages with file/data context  
+**Context** - specific exceptions communicate failure modes clearly  
+**Handling** - enables targeted exception handling in scripts  
+**Debugging** - provides meaningful error messages with file/data context  
 
 ### Why no wrapper functions around sklearn.train_test_split?
-✅ **No value-add** - thin wrappers that just pass-through arguments add maintenance burden without business logic  
-✅ **Simplicity** - direct library usage is clearer and requires fewer abstractions  
-✅ **Professional practice** - only wrap when adding domain logic or standardization  
+**No value-add** - thin wrappers that just pass-through arguments add maintenance burden without business logic  
+**Simplicity** - direct library usage is clearer and requires fewer abstractions  
+**Professional practice** - only wrap when adding domain logic or standardization  
 
 ### Function ordering in preprocessing.py
-✅ **Self-documenting** - reading top-to-bottom shows natural data flow  
-✅ **Intuitive** - mirrors how a user would use the module  
-✅ **Maintainable** - related functions grouped by purpose
+**Self-documenting** - reading top-to-bottom shows natural data flow  
+**Intuitive** - mirrors how a user would use the module  
+**Maintainable** - related functions grouped by purpose

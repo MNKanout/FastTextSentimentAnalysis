@@ -78,7 +78,7 @@ def test_preprocess_text_handles_non_string() -> None:
 def test_format_fasttext_label() -> None:
     scores = pd.Series([1, 2, 5])
     labels = format_fasttext_label(scores)
-    assert labels.tolist() == ["__label__1", "__label__2", "__label__5"]
+    assert labels.tolist() == ["__label__negative", "__label__negative", "__label__positive"]
 
 
 def test_combine_text_with_title_success() -> None:
@@ -123,8 +123,8 @@ def test_prepare_csv_for_fasttext_with_title(tmp_path: Path) -> None:
     write_csv(csv_path, df)
 
     prepared = prepare_csv_for_fasttext(str(csv_path), include_title=True, preprocess=True)
-    assert prepared.loc[0, "combined"].startswith("__label__5 ")
-    assert prepared.loc[0, "combined"] == "__label__5 great loved it"
+    assert prepared.loc[0, "combined"].startswith("__label__positive ")
+    assert prepared.loc[0, "combined"] == "__label__positive great loved it"
 
 
 def test_prepare_csv_for_fasttext_without_title(tmp_path: Path) -> None:
@@ -139,7 +139,22 @@ def test_prepare_csv_for_fasttext_without_title(tmp_path: Path) -> None:
     write_csv(csv_path, df)
 
     prepared = prepare_csv_for_fasttext(str(csv_path), include_title=False, preprocess=False)
-    assert prepared.loc[0, "combined"] == "__label__1 Not good"
+    assert prepared.loc[0, "combined"] == "__label__negative Not good"
+
+
+def test_prepare_csv_for_fasttext_drops_neutral(tmp_path: Path) -> None:
+    csv_path = tmp_path / "train.csv"
+    df = pd.DataFrame(
+        {
+            "score": [3],
+            "title": ["Neutral"],
+            "text": ["Meh"],
+        }
+    )
+    write_csv(csv_path, df)
+
+    with pytest.raises(InvalidDataError):
+        prepare_csv_for_fasttext(str(csv_path), include_title=False, preprocess=True)
 
 
 def test_export_fasttext_file_success(tmp_path: Path) -> None:

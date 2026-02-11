@@ -11,6 +11,7 @@ This module provides functions for training FastText models with support for:
 import json
 from pathlib import Path
 from typing import Optional, Dict, Any, Tuple
+from collections import Counter
 
 import fasttext
 import optuna
@@ -75,7 +76,8 @@ def _optuna_objective(
     train_file: str,
     valid_file: str,
     search_space: Dict[str, Any],
-    verbose: int
+    verbose: int,
+    metric: str
 ) -> float:
     """Objective function for Optuna - samples hyperparameters and returns validation accuracy."""
     lr = trial.suggest_float('lr', search_space['lr'][0], search_space['lr'][1])
@@ -97,7 +99,11 @@ def _optuna_objective(
     )
     
     result = model.test(valid_file)
-    return result[1]  # P@1 (precision at 1)
+
+    # FastText returns (n, precision, recall). Treat precision as accuracy/P@1.
+    if metric == 'recall':
+        return result[2]
+    return result[1]
 
 
 def _train_optuna(
@@ -105,13 +111,14 @@ def _train_optuna(
     valid_path: Path,
     n_trials: int,
     search_space: Dict[str, Any],
-    verbose: int
+    verbose: int,
+    metric: str
 ) -> Tuple[fasttext.FastText._FastText, Dict[str, Any], optuna.Study]:
     """Train a FastText model using Optuna hyperparameter optimization."""
     study = optuna.create_study(direction='maximize')
     study.optimize(
         lambda trial: _optuna_objective(
-            trial, str(train_path), str(valid_path), search_space, verbose
+            trial, str(train_path), str(valid_path), search_space, verbose, metric
         ),
         n_trials=n_trials
     )
@@ -141,6 +148,7 @@ def train_model(
     autotune_metric: Optional[str] = None,
     optuna_trials: Optional[int] = None,
     optuna_search_space: Optional[Dict[str, Any]] = None,
+    optuna_metric: Optional[str] = None,
     verbose: Optional[int] = None
 ) -> TrainingResult:
     """
@@ -158,6 +166,7 @@ def train_model(
         autotune_metric: Metric to optimize for autotune (overrides config)
         optuna_trials: Number of trials for Optuna optimization (overrides config)
         optuna_search_space: Custom search space for Optuna (overrides config)
+        optuna_metric: Metric to maximize for Optuna (overrides config)
         verbose: Verbosity level (0=silent, 1=progress, 2=detailed, overrides config)
         
     Returns:
@@ -247,8 +256,10 @@ def train_model(
                 optuna_trials = config['hyperparameter_search']['optuna']['n_trials']
             if optuna_search_space is None:
                 optuna_search_space = config['hyperparameter_search']['optuna']['search_space']
+            if optuna_metric is None:
+                optuna_metric = config['hyperparameter_search']['optuna'].get('metric', 'accuracy')
             model, final_params, study = _train_optuna(
-                train_path, valid_path, optuna_trials, optuna_search_space, verbose
+                train_path, valid_path, optuna_trials, optuna_search_space, verbose, optuna_metric
             )
             return TrainingResult(
                 model=model,
@@ -306,6 +317,7 @@ def create_train_valid_split(
         valid_size = split_config['validation_size']
     if random_state is None:
         random_state = split_config['random_state']
+    stratify_flag = split_config.get('stratify', False)
     
     if not 0 < valid_size < 1:
         raise InvalidDataError(f"valid_size must be between 0 and 1, got {valid_size}")
@@ -323,11 +335,20 @@ def create_train_valid_split(
     if not data:
         raise InvalidDataError(f"Input file is empty: {input_file}")
     
+    # Extract labels for optional stratification
+    labels = [line.split()[0] for line in data if line.strip()]
+    stratify_labels = None
+    if stratify_flag:
+        counts = Counter(labels)
+        if len(counts) > 1 and min(counts.values()) >= 2:
+            stratify_labels = labels
+
     # Split data
     train_data, valid_data = train_test_split(
         data,
         test_size=valid_size,
-        random_state=random_state
+        random_state=random_state,
+        stratify=stratify_labels
     )
     
     # Write output files

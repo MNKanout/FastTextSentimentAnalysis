@@ -6,7 +6,8 @@ Practical large-scale sentiment classification using FastText on Amazon customer
 
 ## Problem Framing
 
-Large-scale customer feedback analysis requires models that balance predictive performance with computational efficiency. While modern transformer-based models can achieve strong accuracy, they may introduce unnecessary complexity or resource overhead for many production scenarios.
+Large-scale customer feedback analysis requires models that balance predictive performance with computational efficiency. While modern transformer-based models can achieve strong accuracy, they may introduce unnecessary complexity or resource overhead for many production scenarios. In addition to model experimentation, the project emphasizes building a modular and reusable ML experimentation architecture. The pipeline separates preprocessing, training, evaluation, and configuration to reflect real-world applied machine learning workflows and improve reproducibility.
+
 
 This project explores practical sentiment classification using FastText on the Amazon Review Polarity dataset, focusing on:
 
@@ -57,8 +58,7 @@ FastText was selected due to its strong performance-to-compute ratio for large-s
 - Robust performance on large datasets
 - Simpler experimentation and deployment workflows
 
-This project emphasizes practical model selection decisions where computational efficiency and scalability are prioritized alongside accuracy.
-
+This project emphasizes practical model selection decisions where computational efficiency and scalability are prioritized alongside accuracy. Transformer-based architectures were intentionally avoided to prioritize lightweight experimentation, faster iteration cycles, and reduced computational requirements. The project focuses on evaluating practical NLP solutions where efficiency and simplicity are important constraints.
 ---
 
 ## Quickstart
@@ -67,6 +67,7 @@ This project emphasizes practical model selection decisions where computational 
 
 ```bash
 pip install -r requirements.txt
+```
 
 2. Download the dataset and place CSVs in `data/raw/` as `train.csv` and `test.csv`.
 
@@ -80,9 +81,11 @@ jupyter notebook notebooks/sentiment_analysis_pipeline.ipynb
 
 - Kaggle dataset: https://www.kaggle.com/datasets/nourkanout/amazon-review-polarity-csv/data
 
+> Note: The processed `.ft.txt` files shipped in `data/processed/` were generated with 1–5 star labels. To follow the documented binary setup (1–2 negative, 4–5 positive, drop 3), regenerate processed files using the preprocessing pipeline.
+
 ## Approach
 
-FastText supervised classification on Amazon reviews with binary sentiment labels. The pipeline compares text-only vs title-enhanced features, and evaluates FastText autotune and Optuna for hyperparameter optimization.
+FastText supervised classification on Amazon reviews with binary sentiment labels (1–2 stars negative, 4–5 stars positive; 3-star neutral dropped). The pipeline compares text-only vs title-enhanced features, and evaluates FastText autotune and Optuna for hyperparameter optimization.
 
 → [Full methodology details](APPROACH.md)
 

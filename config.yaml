@@ -16,15 +16,15 @@ paths:
     processed_dir: data/processed
     # Dataset-specific folders (optional). Update if your folder names differ.
     csv_dir: data/raw
-    txt_dir: data/raw/amazon-review-txt
+    txt_dir: data/processed
     # Concrete file paths used by scripts and notebooks.
     # Example:
     #   csv_train: data/raw/amazon-review-polarity-csv/train.csv
     #   txt_train: data/raw/amazon-review-txt/train.ft.txt
     csv_train: data/raw/train.csv
     csv_test: data/raw/test.csv
-    txt_train: data/raw/amazon-review-txt/train.ft.txt
-    txt_test: data/raw/amazon-review-txt/test.ft.txt
+    txt_train: data/processed/train_baseline.ft.txt
+    txt_test: data/processed/test_baseline.ft.txt
   artifacts:
     # Output locations for trained models and result files.
     models_dir: models
@@ -77,14 +77,7 @@ fasttext:
     loss: softmax
   # Hyperparameters for the title-enhanced model. Keep the same values
   # as baseline unless you're running a separate tuning pass.
-  with_title:
-    lr: 0.1
-    epoch: 5
-    wordNgrams: 2
-    dim: 100
-    ws: 5
-    minCount: 5
-    loss: softmax
+  # Deprecated: `with_title` block is unused; title inclusion is controlled in preprocessing.
   # FastText autotune settings.
   # Example: duration: 900 for a 15-minute tuning run.
   autotune:
@@ -92,7 +85,7 @@ fasttext:
     metric: f1
   # Evaluation settings for FastText test() call.
   evaluation:
-    k: 5
+    k: 1
 
 hyperparameter_search:
   optuna:

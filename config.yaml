@@ -1,6 +1,6 @@
 project:
   # Human-readable project name used in logs and artifacts.
-  name: SentimentAnalysis
+  name: FastTextSentimentAnalysis
   # Project version for tracking changes in results and metadata.
   version: "0.1.0"
 
@@ -25,6 +25,10 @@ paths:
     csv_test: data/raw/test.csv
     txt_train: data/processed/train_baseline.ft.txt
     txt_test: data/processed/test_baseline.ft.txt
+    txt_train_title: data/processed/train_title.ft.txt
+    txt_test_title: data/processed/test_title.ft.txt
+    txt_train_title_split: data/processed/train_title_split.ft.txt
+    txt_valid_title_split: data/processed/valid_title_split.ft.txt
   artifacts:
     # Output locations for trained models and result files.
     models_dir: models
@@ -58,7 +62,7 @@ preprocessing:
 split:
   # Validation split used for tuning and evaluation.
   # Example: 0.1 = 10% validation, 90% train.
-  validation_size: 0.1
+  validation_size: 0.3
   # Fixed random seed for reproducibility.
   random_state: 42
   # Stratify by label to maintain class distribution.

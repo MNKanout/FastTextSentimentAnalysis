@@ -1,4 +1,4 @@
-# SentimentAnalysis
+# FastTextSentimentAnalysis
 
 Practical large-scale sentiment classification using FastText on Amazon customer reviews, exploring feature engineering and efficiency-focused NLP workflows. The project investigates how lightweight NLP approaches can achieve competitive performance while maintaining scalability and low computational overhead.
 
@@ -20,11 +20,11 @@ The objective is to evaluate realistic NLP workflows where simplicity, speed, an
 
 ---
 
-## Key Results (TL;DR)
+## Key Results (Quick Summary)
 
 - FastText baseline achieved ~92.7% accuracy using review text only.
 - Incorporating review titles improved performance to ~94.3%.
-- Hyperparameter optimization (Autotune and Optuna) provided incremental gains while maintaining efficiency.
+- Hyperparameter optimization (Autotune and Optuna) did not meaningfully improve over the baseline+title model, suggesting further investigation is needed.
 - Results demonstrate that lightweight NLP models can achieve competitive performance without heavy deep learning architectures.
 
 ---
@@ -58,7 +58,6 @@ FastText was selected due to its strong performance-to-compute ratio for large-s
 - Robust performance on large datasets
 - Simpler experimentation and deployment workflows
 
-This project emphasizes practical model selection decisions where computational efficiency and scalability are prioritized alongside accuracy. Transformer-based architectures were intentionally avoided to prioritize lightweight experimentation, faster iteration cycles, and reduced computational requirements. The project focuses on evaluating practical NLP solutions where efficiency and simplicity are important constraints.
 ---
 
 ## Quickstart
@@ -81,7 +80,7 @@ jupyter notebook notebooks/sentiment_analysis_pipeline.ipynb
 
 - Kaggle dataset: https://www.kaggle.com/datasets/nourkanout/amazon-review-polarity-csv/data
 
-> Note: The processed `.ft.txt` files shipped in `data/processed/` were generated with 1–5 star labels. To follow the documented binary setup (1–2 negative, 4–5 positive, drop 3), regenerate processed files using the preprocessing pipeline.
+> Note: This repository does NOT include the raw Kaggle CSV files or processed `.ft.txt` files. After downloading `train.csv` and `test.csv` into `data/raw/`, run the preprocessing pipeline to generate the processed files locally. The preprocessing applies binary mapping: 1–2 stars → negative, 4–5 stars → positive, 3-star reviews dropped.
 
 ## Approach
 
@@ -99,7 +98,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for preprocessing and module de
 
 - FastText provides strong baseline performance without requiring complex deep learning infrastructure.
 
-- Hyperparameter optimization yielded incremental gains compared to representation-level improvements.
+- Hyperparameter optimization (Autotune and Optuna) did not yield meaningful improvements over the baseline+title model — this warrants further investigation into search space configuration and optimization strategy.
 
 - Lightweight NLP approaches remain effective for many real-world sentiment analysis scenarios where efficiency is critical.
 
